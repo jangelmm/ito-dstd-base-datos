@@ -1,19 +1,21 @@
 import psycopg2
 import csv
 
-# ==================== CONEXIÓN ====================
+# ==================== CONEXIÓN A POSTGRESQL ====================
 conn = psycopg2.connect(
-    # Datos de tu PostgreSQL
-    host="localhost",
-    database="seguridad_delictiva", #Primero creen la DB en PostgreSQL antes de ejecutar el script
+    host="127.0.0.1",
+    database="seguridad_delictiva",
     user="postgres",
-    password="password" #Editen aqui por el de su base de datos   
+    password="password"          
 )
 cur = conn.cursor()
 
-# Crear tablas (3NF)
+print("Conectado a PostgreSQL...")
+
+# ==================== CREAR TABLAS (3NF) ====================
 cur.execute("""
-    DROP TABLE IF EXISTS registro, colonia, ciudad, estado, estatus, delito, tipo_delito, gravedad, persona CASCADE;
+    DROP TABLE IF EXISTS registro, colonia, ciudad, estado, estatus, 
+                       delito, tipo_delito, gravedad, persona CASCADE;
 
     CREATE TABLE gravedad (
         id_gravedad SERIAL PRIMARY KEY,
@@ -60,6 +62,7 @@ cur.execute("""
         nombre VARCHAR(100),
         apellido VARCHAR(100),
         edad INTEGER,
+        genero CHAR(1),
         domicilio TEXT
     );
 
@@ -74,13 +77,18 @@ cur.execute("""
         reincidente BOOLEAN,
         numero_delitos INTEGER,
         peso_delito NUMERIC(5,2),
-        indice_delictivo NUMERIC(8,2)
+        indice_delictivo NUMERIC(8,2),
+        zona_postal VARCHAR(10),
+        fuero VARCHAR(20),
+        arma_fuego BOOLEAN,
+        recuperado BOOLEAN,
+        tiempo_respuesta_minutos INTEGER
     );
 """)
 
-print("OK Tablas creadas en 3ª Forma Normal")
+print("Tablas creadas correctamente")
 
-# ==================== INSERTAR DATOS ====================
+# ==================== INSERTAR DATOS DESDE CSV ====================
 with open('datos_delictivos_no_normalizados.csv', 'r', encoding='utf-8') as f:
     reader = csv.DictReader(f)
     
@@ -102,14 +110,18 @@ with open('datos_delictivos_no_normalizados.csv', 'r', encoding='utf-8') as f:
         # Tipo de delito
         clave_tipo = (row['tipo_delito'], row['gravedad'])
         if clave_tipo not in tipos:
-            cur.execute("INSERT INTO tipo_delito (nombre, id_gravedad) VALUES (%s, %s) RETURNING id_tipo_delito",
-                        (row['tipo_delito'], gravedades[row['gravedad']]))
+            cur.execute("""
+                INSERT INTO tipo_delito (nombre, id_gravedad) 
+                VALUES (%s, %s) RETURNING id_tipo_delito
+            """, (row['tipo_delito'], gravedades[row['gravedad']]))
             tipos[clave_tipo] = cur.fetchone()[0]
 
         # Delito
         if row['delito'] not in delitos_dict:
-            cur.execute("INSERT INTO delito (nombre, id_tipo_delito) VALUES (%s, %s) RETURNING id_delito",
-                        (row['delito'], tipos[clave_tipo]))
+            cur.execute("""
+                INSERT INTO delito (nombre, id_tipo_delito) 
+                VALUES (%s, %s) RETURNING id_delito
+            """, (row['delito'], tipos[clave_tipo]))
             delitos_dict[row['delito']] = cur.fetchone()[0]
 
         # Estado
@@ -120,15 +132,19 @@ with open('datos_delictivos_no_normalizados.csv', 'r', encoding='utf-8') as f:
         # Ciudad
         clave_ciudad = (row['ciudad'], row['estado'])
         if clave_ciudad not in ciudades:
-            cur.execute("INSERT INTO ciudad (nombre, id_estado) VALUES (%s, %s) RETURNING id_ciudad",
-                        (row['ciudad'], estados[row['estado']]))
+            cur.execute("""
+                INSERT INTO ciudad (nombre, id_estado) 
+                VALUES (%s, %s) RETURNING id_ciudad
+            """, (row['ciudad'], estados[row['estado']]))
             ciudades[clave_ciudad] = cur.fetchone()[0]
 
         # Colonia
         clave_colonia = (row['colonia'], row['ciudad'])
         if clave_colonia not in colonias:
-            cur.execute("INSERT INTO colonia (nombre, id_ciudad) VALUES (%s, %s) RETURNING id_colonia",
-                        (row['colonia'], ciudades[clave_ciudad]))
+            cur.execute("""
+                INSERT INTO colonia (nombre, id_ciudad) 
+                VALUES (%s, %s) RETURNING id_colonia
+            """, (row['colonia'], ciudades[clave_ciudad]))
             colonias[clave_colonia] = cur.fetchone()[0]
 
         # Estatus
@@ -136,23 +152,25 @@ with open('datos_delictivos_no_normalizados.csv', 'r', encoding='utf-8') as f:
             cur.execute("INSERT INTO estatus (nombre) VALUES (%s) RETURNING id_estatus", (row['estatus'],))
             estatuses[row['estatus']] = cur.fetchone()[0]
 
-        # Persona (con CURP único)
+        # Persona
         cur.execute("""
-            INSERT INTO persona (curp, nombre, apellido, edad, domicilio)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO persona (curp, nombre, apellido, edad, genero, domicilio)
+            VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (curp) DO NOTHING
             RETURNING id_persona
-        """, (row['curp'], row['nombre'], row['apellido'], int(row['edad']), row['domicilio']))
-        
-        if cur.rowcount == 0:
+        """, (row['curp'], row['nombre'], row['apellido'], int(row['edad']), row['genero'], row['domicilio']))
+
+        if cur.rowcount == 0:   # Ya existía
             cur.execute("SELECT id_persona FROM persona WHERE curp = %s", (row['curp'],))
         persona_id = cur.fetchone()[0]
 
         # Registro
         cur.execute("""
             INSERT INTO registro 
-            (id_persona, id_delito, id_colonia, id_estatus, fecha, hora, reincidente, numero_delitos, peso_delito, indice_delictivo)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            (id_persona, id_delito, id_colonia, id_estatus, fecha, hora, reincidente, 
+             numero_delitos, peso_delito, indice_delictivo, zona_postal, fuero, 
+             arma_fuego, recuperado, tiempo_respuesta_minutos)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """, (
             persona_id,
             delitos_dict[row['delito']],
@@ -163,10 +181,15 @@ with open('datos_delictivos_no_normalizados.csv', 'r', encoding='utf-8') as f:
             bool(int(row['reincidente'])),
             int(row['numero_delitos']),
             float(row['peso_delito']),
-            float(row['indice_delictivo'])
+            float(row['indice_delictivo']),
+            row['zona_postal'],
+            row['fuero'],
+            row['arma_fuego'].lower() == 'true',
+            row['recuperado'].lower() == 'true',
+            int(row['tiempo_respuesta_minutos'])
         ))
 
 conn.commit()
 cur.close()
 conn.close()
-print("EXITO!!! ¡Base de datos creada e insertados 20,000 registros reales!")
+print("¡Base de datos creada e insertados todos los registros correctamente!")
