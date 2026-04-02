@@ -335,7 +335,7 @@ Permite monitorear el avance de las denuncias y mejorar la comunicación con los
 
 ## Conclusión
 
-La base de datos normalizada hasta 3NF con 20,000 registros permite realizar análisis profundos y útiles para la seguridad pública en México.  
+La base de datos normalizada hasta 3NF con 100,000 registros permite realizar análisis profundos y útiles para la seguridad pública en México.  
 
 Las consultas demuestran el valor de una buena modelación de datos para generar información accionable: desde la asignación de recursos policiales hasta programas de prevención y transparencia.
 
@@ -347,17 +347,3 @@ Las consultas demuestran el valor de una buena modelación de datos para generar
 
 **Fin del reporte**
 ```
-
----
-
-**Instrucciones finales:**
-
-1. Ejecuta primero `generar_csv.py` (el que te di en el mensaje anterior con las columnas extras).
-2. Ejecuta `crear_base_datos.py` (actualizado con las nuevas columnas).
-3. Ejecuta las consultas en pgAdmin y toma **capturas de pantalla** para pegar en las secciones correspondientes.
-4. Reemplaza las partes que dicen “*(Inserta aquí captura de pantalla)*”.
-
-¿Quieres que te genere también el archivo `consultas_plataforma.sql` con las 10 consultas juntas para ejecutarlas fácilmente?  
-O ¿necesitas algún ajuste en alguna consulta o interpretación?  
-
-¡Con esto ya tienes el trabajo completo y muy profesional! 🚀
